@@ -40,7 +40,7 @@ export function Minimap({
       rafRef.current = 0;
       const isDark = darkRef.current;
 
-      ctx.fillStyle = isDark ? '#141414' : '#f4f4f5';
+      ctx.fillStyle = isDark ? '#18181b' : '#f4f4f5';
       ctx.fillRect(0, 0, SIZE, SIZE);
 
       const counts = densityCountsRef.current;
@@ -52,8 +52,8 @@ export function Minimap({
           if (val === 0) continue;
           const alpha = Math.min(1, 0.35 + (val / 100) * 0.65);
           ctx.fillStyle = isDark
-            ? `rgba(237,237,237,${alpha})`
-            : `rgba(23,23,23,${alpha})`;
+            ? `rgba(161,161,170,${alpha})`
+            : `rgba(63,63,70,${alpha})`;
           ctx.fillRect(x * px, y * px, Math.ceil(px), Math.ceil(px));
         }
       }

@@ -83,6 +83,9 @@ export function App() {
         <JumpBar
           dark={dark}
           showMinimap={showMinimap}
+          checkedCount={checkedCount}
+          onlineCount={onlineCount}
+          myClicks={myClicks}
           onToggleTheme={toggleTheme}
           onToggleMinimap={() => setShowMinimap((v) => !v)}
           onJump={handleJump}

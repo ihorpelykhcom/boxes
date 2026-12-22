@@ -84,13 +84,14 @@ export function CheckboxCanvas({
       const pulses = pulsesRef.current;
       const now = performance.now();
 
-      const bgColor = isDark ? '#0f0f0f' : '#fafafa';
-      const cellBg = isDark ? '#171717' : '#ffffff';
-      const cellBorder = isDark ? 'rgba(255,255,255,0.09)' : 'rgba(0,0,0,0.10)';
-      const checkedBg = isDark ? '#ededed' : '#171717';
-      const checkStroke = isDark ? '#171717' : '#fafafa';
-      const hoverBorder = isDark ? 'rgba(255,255,255,0.55)' : 'rgba(0,0,0,0.55)';
-      const hiBorder = isDark ? '#ffffff' : '#000000';
+      const bgColor = isDark ? '#121214' : '#f4f4f5';
+      const cellBg = isDark ? '#1a1a1e' : '#ffffff';
+      const cellBorder = isDark ? 'rgba(255,255,255,0.065)' : 'rgba(0,0,0,0.08)';
+      const checkedBg = isDark ? '#3f3f46' : '#3f3f46';
+      const checkedBorder = isDark ? 'rgba(255,255,255,0.16)' : 'rgba(0,0,0,0.22)';
+      const checkStroke = isDark ? '#e4e4e7' : '#fafafa';
+      const hoverBorder = isDark ? 'rgba(228,228,231,0.42)' : 'rgba(39,39,42,0.45)';
+      const hiBorder = isDark ? '#d4d4d8' : '#27272a';
 
       ctx.fillStyle = bgColor;
       ctx.fillRect(0, 0, width, height);
@@ -139,6 +140,11 @@ export function CheckboxCanvas({
         }
       }
       ctx.fill();
+      if (size >= 14) {
+        ctx.strokeStyle = checkedBorder;
+        ctx.lineWidth = 1;
+        ctx.stroke();
+      }
 
       // Crisp checkmarks
       if (size >= 18) {

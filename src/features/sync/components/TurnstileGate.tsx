@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 interface TurnstileGateProps {
   siteKey: string;
@@ -14,7 +14,10 @@ declare global {
         options: {
           sitekey: string;
           theme: 'light' | 'dark';
+          appearance?: 'always' | 'execute' | 'interaction-only';
           callback: (token: string) => void;
+          'before-interactive-callback'?: () => void;
+          'after-interactive-callback'?: () => void;
           'error-callback'?: () => void;
         }
       ) => string;
@@ -26,6 +29,7 @@ declare global {
 export function TurnstileGate({ siteKey, dark, onToken }: TurnstileGateProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const widgetIdRef = useRef<string | null>(null);
+  const [needsInteraction, setNeedsInteraction] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -38,8 +42,18 @@ export function TurnstileGate({ siteKey, dark, onToken }: TurnstileGateProps) {
       widgetIdRef.current = window.turnstile.render(containerRef.current, {
         sitekey: siteKey,
         theme: dark ? 'dark' : 'light',
+        appearance: 'interaction-only',
         callback: (token) => {
-          if (!cancelled) onToken(token);
+          if (!cancelled) {
+            setNeedsInteraction(false);
+            onToken(token);
+          }
+        },
+        'before-interactive-callback': () => {
+          if (!cancelled) setNeedsInteraction(true);
+        },
+        'after-interactive-callback': () => {
+          if (!cancelled) setNeedsInteraction(false);
         },
       });
     };
@@ -69,14 +83,29 @@ export function TurnstileGate({ siteKey, dark, onToken }: TurnstileGateProps) {
   }, [dark, onToken, siteKey]);
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-background/90 backdrop-blur-sm p-4">
-      <div className="flex flex-col items-center gap-4 rounded-xl border border-border bg-card px-6 py-5 shadow-sm">
-        <div className="text-center">
-          <div className="text-sm font-semibold tracking-tight">Перевірка перед підключенням</div>
-          <div className="mt-1 text-xs text-muted-foreground">
-            Захист спільної сітки від ботів (Cloudflare Turnstile)
+    <div
+      className={
+        needsInteraction
+          ? 'fixed inset-0 z-50 flex items-center justify-center bg-background/80 backdrop-blur-xs p-4'
+          : 'pointer-events-none fixed bottom-2 right-2 z-50 opacity-0'
+      }
+      aria-hidden={!needsInteraction}
+    >
+      <div
+        className={
+          needsInteraction
+            ? 'flex flex-col items-center gap-3 rounded-xl border border-border bg-card px-6 py-5 shadow-sm'
+            : ''
+        }
+      >
+        {needsInteraction && (
+          <div className="text-center">
+            <div className="text-sm font-semibold tracking-tight">Підтвердження</div>
+            <div className="mt-1 text-xs text-muted-foreground">
+              Швидка перевірка від ботів перед підключенням
+            </div>
           </div>
-        </div>
+        )}
         <div ref={containerRef} />
       </div>
     </div>
