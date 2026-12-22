@@ -335,15 +335,21 @@ export function CheckboxCanvas({
     }
   };
 
-  const handleWheel = (e: React.WheelEvent<HTMLCanvasElement>) => {
-    e.preventDefault();
-    if (e.ctrlKey || e.metaKey) {
-      const factor = e.deltaY < 0 ? 1.14 : 1 / 1.14;
-      onZoomAt(factor, e.clientX, e.clientY);
-    } else {
-      onPan(e.deltaX, e.deltaY);
-    }
-  };
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const onNativeWheel = (e: WheelEvent) => {
+      e.preventDefault();
+      if (e.ctrlKey || e.metaKey) {
+        const factor = e.deltaY < 0 ? 1.14 : 1 / 1.14;
+        onZoomAt(factor, e.clientX, e.clientY);
+      } else {
+        onPan(e.deltaX, e.deltaY);
+      }
+    };
+    canvas.addEventListener('wheel', onNativeWheel, { passive: false });
+    return () => canvas.removeEventListener('wheel', onNativeWheel);
+  }, [onPan, onZoomAt]);
 
   return (
     <canvas
@@ -358,7 +364,6 @@ export function CheckboxCanvas({
           onHoverIndex(null);
         }
       }}
-      onWheel={handleWheel}
       className="block h-full w-full touch-none cursor-pointer"
     />
   );

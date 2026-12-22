@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { CanvasHud, CheckboxCanvas, useGridViewport } from '../features/grid/index.ts';
 import { Minimap } from '../features/minimap/index.ts';
-import { useBoxesSocket } from '../features/sync/index.ts';
+import { TurnstileGate, useBoxesSocket } from '../features/sync/index.ts';
 import { JumpBar, StatsHeader } from '../features/toolbar/index.ts';
 import { Badge } from '../shared/ui/badge.tsx';
 
@@ -33,6 +33,9 @@ export function App() {
     onlineCount,
     connection,
     myClicks,
+    turnstileSiteKey,
+    turnstileToken,
+    setTurnstileToken,
     toggleBox,
   } = useBoxesSocket();
 
@@ -139,6 +142,14 @@ export function App() {
           <div className="absolute inset-0 z-40 flex items-center justify-center bg-background/85">
             <span className="text-sm text-muted-foreground">Завантаження…</span>
           </div>
+        )}
+
+        {turnstileSiteKey && !turnstileToken && (
+          <TurnstileGate
+            siteKey={turnstileSiteKey}
+            dark={dark}
+            onToken={setTurnstileToken}
+          />
         )}
       </main>
     </div>

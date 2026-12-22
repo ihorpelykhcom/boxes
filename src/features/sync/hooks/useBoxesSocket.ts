@@ -41,6 +41,8 @@ export function useBoxesSocket() {
   const [checkedCount, setCheckedCount] = useState(0);
   const [onlineCount, setOnlineCount] = useState(1);
   const [connection, setConnection] = useState<ConnectionState>('connecting');
+  const [turnstileSiteKey, setTurnstileSiteKey] = useState<string | null>(null);
+  const [turnstileToken, setTurnstileToken] = useState<string | null>(null);
   const [myClicks, setMyClicks] = useState<number>(() => {
     try {
       return Number(localStorage.getItem(LOCAL_CLICKS_KEY) || '0') || 0;
@@ -132,9 +134,20 @@ export function useBoxesSocket() {
 
     const loadInitial = async () => {
       try {
-        const res = await fetch('/api/state', { cache: 'no-store' });
-        if (!res.ok) throw new Error('state_fetch_failed');
-        const buf = await res.arrayBuffer();
+        const [cfgRes, stateRes] = await Promise.all([
+          fetch('/api/config', { cache: 'no-store' }).catch(() => null),
+          fetch('/api/state', { cache: 'no-store' }),
+        ]);
+
+        let siteKey: string | null = null;
+        if (cfgRes && cfgRes.ok) {
+          const cfg = (await cfgRes.json()) as { turnstileSiteKey?: string | null };
+          siteKey = cfg.turnstileSiteKey ?? null;
+          if (!unmountedRef.current) setTurnstileSiteKey(siteKey);
+        }
+
+        if (!stateRes.ok) throw new Error('state_fetch_failed');
+        const buf = await stateRes.arrayBuffer();
         const incoming = new Uint8Array(buf);
         if (incoming.length === bitsetRef.current.length) {
           bitsetRef.current.set(incoming);
@@ -142,21 +155,23 @@ export function useBoxesSocket() {
           setCheckedCount(countBits(bitsetRef.current));
           notifyDraw();
         }
-        const onlineHeader = Number(res.headers.get('X-Boxes-Online'));
+        const onlineHeader = Number(stateRes.headers.get('X-Boxes-Online'));
         if (Number.isFinite(onlineHeader) && onlineHeader > 0) {
           setOnlineCount(onlineHeader);
         }
+        return siteKey;
       } catch {
-        // Fallback to local empty grid until reconnected.
+        return null;
       } finally {
         if (!unmountedRef.current) setReady(true);
       }
     };
 
-    const connect = () => {
+    const connect = (token?: string | null) => {
       if (unmountedRef.current) return;
       const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-      const ws = new WebSocket(`${proto}//${window.location.host}/ws`);
+      const qs = token ? `?token=${encodeURIComponent(token)}` : '';
+      const ws = new WebSocket(`${proto}//${window.location.host}/ws${qs}`);
       wsRef.current = ws;
 
       ws.addEventListener('open', () => {
@@ -212,7 +227,7 @@ export function useBoxesSocket() {
         setConnection('reconnecting');
         const delay = retryDelayRef.current;
         retryDelayRef.current = Math.min(delay * 1.8, 12_000);
-        reconnectTimerRef.current = window.setTimeout(connect, delay);
+        reconnectTimerRef.current = window.setTimeout(() => connect(token), delay);
       });
 
       ws.addEventListener('error', () => {
@@ -224,7 +239,13 @@ export function useBoxesSocket() {
       });
     };
 
-    void loadInitial().then(connect);
+    if (turnstileToken) {
+      connect(turnstileToken);
+    } else {
+      void loadInitial().then((siteKey) => {
+        if (!siteKey) connect(null);
+      });
+    }
 
     return () => {
       unmountedRef.current = true;
@@ -232,7 +253,7 @@ export function useBoxesSocket() {
       if (reconnectTimerRef.current !== null) clearTimeout(reconnectTimerRef.current);
       wsRef.current?.close();
     };
-  }, [flushPending, notifyDraw, pushPulse]);
+  }, [flushPending, notifyDraw, pushPulse, turnstileToken]);
 
   return {
     ready,
@@ -244,6 +265,9 @@ export function useBoxesSocket() {
     onlineCount,
     connection,
     myClicks,
+    turnstileSiteKey,
+    turnstileToken,
+    setTurnstileToken,
     toggleBox,
   };
 }
