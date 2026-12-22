@@ -1,4 +1,4 @@
-import { Check, Users } from 'lucide-react';
+import { Check } from 'lucide-react';
 import { TOTAL_BOXES } from '../../../../worker/bitset.ts';
 import { Badge } from '../../../shared/ui/badge.tsx';
 import { Separator } from '../../../shared/ui/separator.tsx';
@@ -6,12 +6,10 @@ import type { ConnectionState } from '../../sync/index.ts';
 
 interface StatsHeaderProps {
   checkedCount: number;
-  onlineCount: number;
-  myClicks: number;
   connection: ConnectionState;
 }
 
-export function StatsHeader({ checkedCount, onlineCount, myClicks, connection }: StatsHeaderProps) {
+export function StatsHeader({ checkedCount, connection }: StatsHeaderProps) {
   const ratio = Math.min(100, (checkedCount / TOTAL_BOXES) * 100);
   const percentLabel = ratio.toFixed(checkedCount > 0 && checkedCount < 1000 ? 3 : 2);
 
@@ -28,21 +26,12 @@ export function StatsHeader({ checkedCount, onlineCount, myClicks, connection }:
 
       <Separator orientation="vertical" className="h-5 hidden sm:block" />
 
-      <div className="hidden sm:flex items-center gap-2.5 text-xs text-muted-foreground tabular-nums">
+      <div className="hidden sm:flex items-center gap-2 text-xs text-muted-foreground tabular-nums">
         <span>
           <strong className="font-semibold text-foreground">
             {checkedCount.toLocaleString('en-US')}
           </strong>{' '}
           ({percentLabel}%)
-        </span>
-        <Separator orientation="vertical" className="h-3.5" />
-        <span className="inline-flex items-center gap-1">
-          <Users className="size-3.5" />
-          <strong className="font-medium text-foreground">{onlineCount}</strong>
-        </span>
-        <Separator orientation="vertical" className="h-3.5 hidden md:block" />
-        <span className="hidden md:inline">
-          мої: <strong className="font-medium text-foreground">{myClicks}</strong>
         </span>
       </div>
 

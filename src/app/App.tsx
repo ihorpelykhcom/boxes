@@ -30,9 +30,7 @@ export function App() {
     pulsesRef,
     subscribeDraw,
     checkedCount,
-    onlineCount,
     connection,
-    myClicks,
     turnstileSiteKey,
     turnstileToken,
     setTurnstileToken,
@@ -76,16 +74,12 @@ export function App() {
       <header className="z-20 flex h-14 shrink-0 items-center justify-between gap-3 border-b border-border bg-background px-3 sm:px-5">
         <StatsHeader
           checkedCount={checkedCount}
-          onlineCount={onlineCount}
-          myClicks={myClicks}
           connection={connection}
         />
         <JumpBar
           dark={dark}
           showMinimap={showMinimap}
           checkedCount={checkedCount}
-          onlineCount={onlineCount}
-          myClicks={myClicks}
           onToggleTheme={toggleTheme}
           onToggleMinimap={() => setShowMinimap((v) => !v)}
           onJump={handleJump}

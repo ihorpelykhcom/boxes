@@ -1,4 +1,4 @@
-import { Map, Menu, Moon, Search, Shuffle, Sun, Users, X } from 'lucide-react';
+import { Map, Menu, Moon, Search, Shuffle, Sun, X } from 'lucide-react';
 import { useState } from 'react';
 import { TOTAL_BOXES } from '../../../../worker/bitset.ts';
 import { Button } from '../../../shared/ui/button.tsx';
@@ -9,8 +9,6 @@ interface JumpBarProps {
   dark: boolean;
   showMinimap: boolean;
   checkedCount: number;
-  onlineCount: number;
-  myClicks: number;
   onToggleTheme: () => void;
   onToggleMinimap: () => void;
   onJump: (index: number) => void;
@@ -20,8 +18,6 @@ export function JumpBar({
   dark,
   showMinimap,
   checkedCount,
-  onlineCount,
-  myClicks,
   onToggleTheme,
   onToggleMinimap,
   onJump,
@@ -113,25 +109,12 @@ export function JumpBar({
             aria-hidden="true"
           />
           <div className="fixed right-3 top-16 z-40 w-[calc(100vw-24px)] max-w-xs rounded-xl border border-border bg-card p-3.5 shadow-lg sm:hidden">
-            <div className="grid grid-cols-3 gap-2 text-center text-xs tabular-nums">
-              <div className="rounded-lg border border-border bg-background/60 p-2">
-                <div className="text-[10px] text-muted-foreground">Увімкнено</div>
-                <div className="mt-0.5 font-semibold text-foreground">
-                  {checkedCount.toLocaleString('en-US')}
-                </div>
-                <div className="text-[10px] text-muted-foreground">{percentLabel}%</div>
-              </div>
-              <div className="rounded-lg border border-border bg-background/60 p-2">
-                <div className="text-[10px] text-muted-foreground">Онлайн</div>
-                <div className="mt-0.5 inline-flex items-center justify-center gap-1 font-semibold text-foreground">
-                  <Users className="size-3" />
-                  {onlineCount}
-                </div>
-              </div>
-              <div className="rounded-lg border border-border bg-background/60 p-2">
-                <div className="text-[10px] text-muted-foreground">Мої</div>
-                <div className="mt-0.5 font-semibold text-foreground">{myClicks}</div>
-              </div>
+            <div className="flex items-center justify-between rounded-lg border border-border bg-background/60 px-3 py-2 text-xs tabular-nums">
+              <span className="text-muted-foreground">Увімкнено</span>
+              <span className="font-semibold text-foreground">
+                {checkedCount.toLocaleString('en-US')}{' '}
+                <span className="font-normal text-muted-foreground">({percentLabel}%)</span>
+              </span>
             </div>
 
             <Separator className="my-3" />
