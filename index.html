@@ -1,15 +1,22 @@
 <!doctype html>
-<html lang="uk" class="dark">
+<html lang="uk">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-    <title>1,000,000 Checkboxes — Live Shared Grid</title>
-    <meta name="description" content="One million shared checkboxes synchronized in real time for everyone on Earth via Cloudflare Durable Objects and WebSockets." />
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+    <title>1,000,000 Checkboxes — ihorpelykh.com</title>
+    <meta name="description" content="One million shared checkboxes synchronized in real time via Cloudflare Durable Objects and WebSockets." />
+    <script>
+      (function () {
+        try {
+          var t = localStorage.getItem('boxes-theme');
+          if (t === 'dark' || (!t && window.matchMedia('(prefers-color-scheme: dark)').matches)) {
+            document.documentElement.classList.add('dark');
+          }
+        } catch (e) {}
+      })();
+    </script>
   </head>
-  <body class="bg-[#09090b] text-[#fafafa] antialiased overflow-hidden select-none">
+  <body>
     <div id="root"></div>
     <script type="module" src="/src/app/main.tsx"></script>
   </body>

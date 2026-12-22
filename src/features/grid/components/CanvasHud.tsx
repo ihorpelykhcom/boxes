@@ -1,4 +1,7 @@
 import { Minus, Plus } from 'lucide-react';
+import { Badge } from '../../../shared/ui/badge.tsx';
+import { Button } from '../../../shared/ui/button.tsx';
+import { Separator } from '../../../shared/ui/separator.tsx';
 
 interface CanvasHudProps {
   zoomPercent: number;
@@ -9,43 +12,45 @@ interface CanvasHudProps {
 
 export function CanvasHud({ zoomPercent, hoverIndex, onZoomOut, onZoomIn }: CanvasHudProps) {
   return (
-    <div className="pointer-events-none fixed bottom-3 left-3 sm:bottom-4 sm:left-4 z-20 flex flex-wrap items-center gap-2">
-      <div className="glass-panel pointer-events-auto flex items-center gap-0.5 rounded-xl p-1">
-        <button
+    <div className="pointer-events-none fixed bottom-3 left-3 sm:bottom-4 sm:left-4 z-20 flex items-center gap-2">
+      <div className="pointer-events-auto flex items-center gap-1 rounded-lg border border-border bg-card p-1 shadow-sm">
+        <Button
           type="button"
+          variant="ghost"
+          size="icon-sm"
           onClick={onZoomOut}
           aria-label="Зменшити"
           title="Зменшити (Ctrl + Scroll)"
-          className="flex h-7 w-7 items-center justify-center rounded-lg text-zinc-300 transition hover:bg-white/10 hover:text-white cursor-pointer"
         >
-          <Minus className="h-3.5 w-3.5" />
-        </button>
-        <span className="min-w-[44px] text-center text-[11px] font-mono-num text-zinc-400">
+          <Minus className="size-3.5" />
+        </Button>
+        <span className="min-w-[44px] text-center text-xs font-medium text-muted-foreground tabular-nums">
           {zoomPercent}%
         </span>
-        <button
+        <Button
           type="button"
+          variant="ghost"
+          size="icon-sm"
           onClick={onZoomIn}
           aria-label="Збільшити"
           title="Збільшити (Ctrl + Scroll)"
-          className="flex h-7 w-7 items-center justify-center rounded-lg text-zinc-300 transition hover:bg-white/10 hover:text-white cursor-pointer"
         >
-          <Plus className="h-3.5 w-3.5" />
-        </button>
+          <Plus className="size-3.5" />
+        </Button>
       </div>
 
       {hoverIndex !== null && (
-        <div className="glass-panel rounded-xl px-3 py-1.5 text-xs font-mono-num text-zinc-200">
+        <Badge variant="outline" className="h-9 bg-card px-3 text-xs font-medium shadow-sm">
           #{hoverIndex.toLocaleString('en-US')}
-        </div>
+        </Badge>
       )}
 
-      <div className="glass-panel hidden lg:flex items-center gap-2 rounded-xl px-3 py-1.5 text-[11px] text-zinc-400">
-        <span>Click — toggle</span>
-        <span className="text-zinc-600">·</span>
-        <span>Drag — pan</span>
-        <span className="text-zinc-600">·</span>
-        <span>Ctrl+Scroll — zoom</span>
+      <div className="hidden lg:flex h-9 items-center gap-2 rounded-lg border border-border bg-card px-3 text-xs text-muted-foreground shadow-sm">
+        <span>Клік — перемкнути</span>
+        <Separator orientation="vertical" className="h-3.5" />
+        <span>Drag — рух</span>
+        <Separator orientation="vertical" className="h-3.5" />
+        <span>Ctrl+Scroll — масштаб</span>
       </div>
     </div>
   );

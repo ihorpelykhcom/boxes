@@ -1,14 +1,24 @@
-import { Map, Search, Shuffle } from 'lucide-react';
+import { Map, Moon, Search, Shuffle, Sun } from 'lucide-react';
 import { useState } from 'react';
 import { TOTAL_BOXES } from '../../../../worker/bitset.ts';
+import { Button } from '../../../shared/ui/button.tsx';
+import { Input } from '../../../shared/ui/input.tsx';
 
 interface JumpBarProps {
+  dark: boolean;
   showMinimap: boolean;
+  onToggleTheme: () => void;
   onToggleMinimap: () => void;
   onJump: (index: number) => void;
 }
 
-export function JumpBar({ showMinimap, onToggleMinimap, onJump }: JumpBarProps) {
+export function JumpBar({
+  dark,
+  showMinimap,
+  onToggleTheme,
+  onToggleMinimap,
+  onJump,
+}: JumpBarProps) {
   const [value, setValue] = useState('');
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -19,46 +29,53 @@ export function JumpBar({ showMinimap, onToggleMinimap, onJump }: JumpBarProps) 
   };
 
   return (
-    <form
-      onSubmit={handleSubmit}
-      className="glass-panel pointer-events-auto flex items-center gap-1.5 rounded-2xl p-1.5"
-    >
+    <form onSubmit={handleSubmit} className="flex items-center gap-1.5 shrink-0">
       <div className="relative flex items-center">
-        <Search className="pointer-events-none absolute left-2.5 h-3.5 w-3.5 text-zinc-500" />
-        <input
+        <Search className="pointer-events-none absolute left-2.5 size-3.5 text-muted-foreground" />
+        <Input
           type="text"
           inputMode="numeric"
           value={value}
           onChange={(e) => setValue(e.target.value)}
           placeholder="#0 – 999999"
           aria-label="Перейти до номера галочки"
-          className="w-28 sm:w-36 rounded-xl bg-white/[0.06] py-1.5 pl-8 pr-2.5 text-xs font-mono-num text-white placeholder:text-zinc-500 transition focus:bg-white/[0.09] focus:outline-none focus:ring-1 focus:ring-sky-500/60"
+          className="w-28 sm:w-36 pl-8 tabular-nums"
         />
       </div>
 
-      <button
+      <Button
         type="button"
+        variant="outline"
+        size="icon"
         onClick={() => onJump(Math.floor(Math.random() * TOTAL_BOXES))}
         title="Випадкова галочка"
         aria-label="Випадкова галочка"
-        className="flex h-8 w-8 items-center justify-center rounded-xl border border-white/10 bg-white/[0.04] text-zinc-300 transition hover:bg-white/10 hover:text-white cursor-pointer"
       >
-        <Shuffle className="h-3.5 w-3.5" />
-      </button>
+        <Shuffle className="size-3.5" />
+      </Button>
 
-      <button
+      <Button
         type="button"
+        variant={showMinimap ? 'secondary' : 'outline'}
+        size="icon"
         onClick={onToggleMinimap}
-        title="Радар / Міні-мапа"
-        aria-label="Показати або сховати міні-мапу"
-        className={`hidden sm:flex h-8 w-8 items-center justify-center rounded-xl border transition cursor-pointer ${
-          showMinimap
-            ? 'border-sky-400/40 bg-sky-500/15 text-sky-400'
-            : 'border-white/10 bg-white/[0.04] text-zinc-300 hover:bg-white/10 hover:text-white'
-        }`}
+        title="Мапа"
+        aria-label="Показати або сховати мапу"
+        className="hidden sm:inline-flex"
       >
-        <Map className="h-3.5 w-3.5" />
-      </button>
+        <Map className="size-3.5" />
+      </Button>
+
+      <Button
+        type="button"
+        variant="outline"
+        size="icon"
+        onClick={onToggleTheme}
+        title={dark ? 'Світла тема' : 'Темна тема'}
+        aria-label="Змінити тему"
+      >
+        {dark ? <Sun className="size-3.5" /> : <Moon className="size-3.5" />}
+      </Button>
     </form>
   );
 }

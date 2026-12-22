@@ -3,8 +3,26 @@ import { CanvasHud, CheckboxCanvas, useGridViewport } from '../features/grid/ind
 import { Minimap } from '../features/minimap/index.ts';
 import { useBoxesSocket } from '../features/sync/index.ts';
 import { JumpBar, StatsHeader } from '../features/toolbar/index.ts';
+import { Badge } from '../shared/ui/badge.tsx';
 
 export function App() {
+  const [dark, setDark] = useState<boolean>(() =>
+    document.documentElement.classList.contains('dark')
+  );
+
+  const toggleTheme = useCallback(() => {
+    setDark((prev) => {
+      const next = !prev;
+      document.documentElement.classList.toggle('dark', next);
+      try {
+        localStorage.setItem('boxes-theme', next ? 'dark' : 'light');
+      } catch {
+        // Ignore.
+      }
+      return next;
+    });
+  }, []);
+
   const {
     ready,
     bitsetRef,
@@ -51,23 +69,8 @@ export function App() {
   }, []);
 
   return (
-    <div className="relative h-full w-full overflow-hidden bg-[#09090b]">
-      <CheckboxCanvas
-        bitsetRef={bitsetRef}
-        pulsesRef={pulsesRef}
-        cameraRef={cameraRef}
-        highlightedRef={highlightedRef}
-        subscribeDraw={subscribeDraw}
-        subscribeCamera={subscribeCamera}
-        onViewportResize={setViewport}
-        onPan={panBy}
-        onZoomAt={zoomAt}
-        onToggle={toggleBox}
-        onHoverIndex={setHoverIndex}
-      />
-
-      {/* Top Floating Bar */}
-      <header className="pointer-events-none fixed inset-x-0 top-0 z-20 flex flex-wrap items-start justify-between gap-2 p-3 sm:p-4">
+    <div className="flex h-full w-full flex-col overflow-hidden bg-background text-foreground">
+      <header className="z-20 flex h-14 shrink-0 items-center justify-between gap-3 border-b border-border bg-background px-3 sm:px-5">
         <StatsHeader
           checkedCount={checkedCount}
           onlineCount={onlineCount}
@@ -75,53 +78,69 @@ export function App() {
           connection={connection}
         />
         <JumpBar
+          dark={dark}
           showMinimap={showMinimap}
+          onToggleTheme={toggleTheme}
           onToggleMinimap={() => setShowMinimap((v) => !v)}
           onJump={handleJump}
         />
       </header>
 
-      {/* Jump Toast */}
-      {toast && (
-        <div className="pointer-events-none fixed left-1/2 top-20 z-30 -translate-x-1/2">
-          <div className="glass-panel rounded-full px-3.5 py-1 text-xs font-mono-num text-amber-300">
-            Jumped to {toast}
+      <main className="relative flex-1 overflow-hidden">
+        <CheckboxCanvas
+          bitsetRef={bitsetRef}
+          pulsesRef={pulsesRef}
+          cameraRef={cameraRef}
+          highlightedRef={highlightedRef}
+          dark={dark}
+          subscribeDraw={subscribeDraw}
+          subscribeCamera={subscribeCamera}
+          onViewportResize={setViewport}
+          onPan={panBy}
+          onZoomAt={zoomAt}
+          onToggle={toggleBox}
+          onHoverIndex={setHoverIndex}
+        />
+
+        {toast && (
+          <div className="pointer-events-none fixed left-1/2 top-18 z-30 -translate-x-1/2">
+            <Badge variant="default" className="px-3 py-1 text-xs shadow-sm">
+              {toast}
+            </Badge>
           </div>
-        </div>
-      )}
+        )}
 
-      <CanvasHud
-        zoomPercent={zoomPercent}
-        hoverIndex={hoverIndex}
-        onZoomOut={() =>
-          zoomAt(1 / 1.25, cameraRef.current.viewportW / 2, cameraRef.current.viewportH / 2)
-        }
-        onZoomIn={() =>
-          zoomAt(1.25, cameraRef.current.viewportW / 2, cameraRef.current.viewportH / 2)
-        }
-      />
+        <CanvasHud
+          zoomPercent={zoomPercent}
+          hoverIndex={hoverIndex}
+          onZoomOut={() =>
+            zoomAt(1 / 1.25, cameraRef.current.viewportW / 2, cameraRef.current.viewportH / 2)
+          }
+          onZoomIn={() =>
+            zoomAt(1.25, cameraRef.current.viewportW / 2, cameraRef.current.viewportH / 2)
+          }
+        />
 
-      {showMinimap && (
-        <div className="fixed bottom-3 right-3 sm:bottom-4 sm:right-4 z-20 hidden sm:block">
-          <Minimap
-            densityCountsRef={densityCountsRef}
-            pulsesRef={pulsesRef}
-            cameraRef={cameraRef}
-            subscribeDraw={subscribeDraw}
-            subscribeCamera={subscribeCamera}
-            onJumpTo={handleJump}
-          />
-        </div>
-      )}
-
-      {!ready && (
-        <div className="fixed inset-0 z-40 flex items-center justify-center bg-[#09090b]/90 backdrop-blur-md">
-          <div className="glass-panel flex items-center gap-3 rounded-2xl px-5 py-3.5 text-sm text-zinc-200">
-            <span className="h-2 w-2 rounded-full bg-sky-400 animate-pulse" />
-            Завантаження 1,000,000 галочок…
+        {showMinimap && (
+          <div className="fixed bottom-3 right-3 sm:bottom-4 sm:right-4 z-20 hidden sm:block">
+            <Minimap
+              densityCountsRef={densityCountsRef}
+              pulsesRef={pulsesRef}
+              cameraRef={cameraRef}
+              dark={dark}
+              subscribeDraw={subscribeDraw}
+              subscribeCamera={subscribeCamera}
+              onJumpTo={handleJump}
+            />
           </div>
-        </div>
-      )}
+        )}
+
+        {!ready && (
+          <div className="absolute inset-0 z-40 flex items-center justify-center bg-background/85">
+            <span className="text-sm text-muted-foreground">Завантаження…</span>
+          </div>
+        )}
+      </main>
     </div>
   );
 }

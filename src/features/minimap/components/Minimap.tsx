@@ -7,24 +7,28 @@ interface MinimapProps {
   densityCountsRef: React.MutableRefObject<Uint16Array>;
   pulsesRef: React.MutableRefObject<PulseEvent[]>;
   cameraRef: React.MutableRefObject<CameraState>;
+  dark: boolean;
   subscribeDraw: (cb: () => void) => () => void;
   subscribeCamera: (cb: () => void) => () => void;
   onJumpTo: (index: number) => void;
 }
 
-const SIZE = 148;
-const PULSE_MS = 700;
+const SIZE = 140;
+const PULSE_MS = 650;
 
 export function Minimap({
   densityCountsRef,
   pulsesRef,
   cameraRef,
+  dark,
   subscribeDraw,
   subscribeCamera,
   onJumpTo,
 }: MinimapProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const rafRef = useRef<number>(0);
+  const darkRef = useRef(dark);
+  darkRef.current = dark;
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -34,8 +38,9 @@ export function Minimap({
 
     const draw = () => {
       rafRef.current = 0;
+      const isDark = darkRef.current;
 
-      ctx.fillStyle = '#0c0c0f';
+      ctx.fillStyle = isDark ? '#141414' : '#f4f4f5';
       ctx.fillRect(0, 0, SIZE, SIZE);
 
       const counts = densityCountsRef.current;
@@ -45,8 +50,10 @@ export function Minimap({
         for (let x = 0; x < MINIMAP_BUCKETS; x++) {
           const val = counts[rowBase + x];
           if (val === 0) continue;
-          const alpha = Math.min(1, 0.3 + (val / 100) * 0.7);
-          ctx.fillStyle = `rgba(14, 165, 233, ${alpha})`;
+          const alpha = Math.min(1, 0.35 + (val / 100) * 0.65);
+          ctx.fillStyle = isDark
+            ? `rgba(237,237,237,${alpha})`
+            : `rgba(23,23,23,${alpha})`;
           ctx.fillRect(x * px, y * px, Math.ceil(px), Math.ceil(px));
         }
       }
@@ -59,7 +66,7 @@ export function Minimap({
         hasActivePulses = true;
         const r = Math.floor(p.index / GRID_COLS);
         const c = p.index % GRID_COLS;
-        ctx.fillStyle = p.mine ? '#38bdf8' : '#34d399';
+        ctx.fillStyle = isDark ? '#ffffff' : '#000000';
         ctx.fillRect((c / GRID_COLS) * SIZE - 1.5, (r / GRID_ROWS) * SIZE - 1.5, 3, 3);
       }
 
@@ -68,10 +75,10 @@ export function Minimap({
       const totalH = GRID_ROWS * cam.cellSize;
       const rx = (cam.offsetX / totalW) * SIZE;
       const ry = (cam.offsetY / totalH) * SIZE;
-      const rw = Math.max(5, (cam.viewportW / totalW) * SIZE);
-      const rh = Math.max(5, (cam.viewportH / totalH) * SIZE);
+      const rw = Math.max(6, (cam.viewportW / totalW) * SIZE);
+      const rh = Math.max(6, (cam.viewportH / totalH) * SIZE);
 
-      ctx.strokeStyle = 'rgba(255,255,255,0.9)';
+      ctx.strokeStyle = isDark ? 'rgba(255,255,255,0.8)' : 'rgba(0,0,0,0.75)';
       ctx.lineWidth = 1.25;
       ctx.strokeRect(rx, ry, rw, rh);
 
@@ -95,7 +102,7 @@ export function Minimap({
       unsubCam();
       if (rafRef.current !== 0) cancelAnimationFrame(rafRef.current);
     };
-  }, [cameraRef, densityCountsRef, pulsesRef, subscribeCamera, subscribeDraw]);
+  }, [cameraRef, dark, densityCountsRef, pulsesRef, subscribeCamera, subscribeDraw]);
 
   const handleClick = (e: React.MouseEvent<HTMLCanvasElement>) => {
     const rect = e.currentTarget.getBoundingClientRect();
@@ -107,21 +114,18 @@ export function Minimap({
   };
 
   return (
-    <div className="glass-panel rounded-2xl p-2.5">
+    <div className="rounded-xl border border-border bg-card p-2 shadow-sm">
       <canvas
         ref={canvasRef}
         width={SIZE}
         height={SIZE}
         onClick={handleClick}
-        className="block rounded-lg border border-white/5 cursor-pointer"
+        className="block rounded-md border border-border cursor-pointer"
         title="Натисни, щоб перейти"
       />
-      <div className="mt-2 flex items-center justify-between px-0.5 text-[10px] text-zinc-400 font-mono-num">
+      <div className="mt-1.5 flex items-center justify-between px-0.5 text-[10px] text-muted-foreground tabular-nums">
         <span>1000 × 1000</span>
-        <span className="inline-flex items-center gap-1.5 text-zinc-300">
-          <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
-          radar
-        </span>
+        <span>мапа</span>
       </div>
     </div>
   );
