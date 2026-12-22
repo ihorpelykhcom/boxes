@@ -1,0 +1,128 @@
+import { useEffect, useRef } from 'react';
+import { GRID_COLS, GRID_ROWS } from '../../../../worker/bitset.ts';
+import type { CameraState } from '../../grid/index.ts';
+import { MINIMAP_BUCKETS, type PulseEvent } from '../../sync/index.ts';
+
+interface MinimapProps {
+  densityCountsRef: React.MutableRefObject<Uint16Array>;
+  pulsesRef: React.MutableRefObject<PulseEvent[]>;
+  cameraRef: React.MutableRefObject<CameraState>;
+  subscribeDraw: (cb: () => void) => () => void;
+  subscribeCamera: (cb: () => void) => () => void;
+  onJumpTo: (index: number) => void;
+}
+
+const SIZE = 148;
+const PULSE_MS = 700;
+
+export function Minimap({
+  densityCountsRef,
+  pulsesRef,
+  cameraRef,
+  subscribeDraw,
+  subscribeCamera,
+  onJumpTo,
+}: MinimapProps) {
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const rafRef = useRef<number>(0);
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d', { alpha: false });
+    if (!ctx) return;
+
+    const draw = () => {
+      rafRef.current = 0;
+
+      ctx.fillStyle = '#0c0c0f';
+      ctx.fillRect(0, 0, SIZE, SIZE);
+
+      const counts = densityCountsRef.current;
+      const px = SIZE / MINIMAP_BUCKETS;
+      for (let y = 0; y < MINIMAP_BUCKETS; y++) {
+        const rowBase = y * MINIMAP_BUCKETS;
+        for (let x = 0; x < MINIMAP_BUCKETS; x++) {
+          const val = counts[rowBase + x];
+          if (val === 0) continue;
+          const alpha = Math.min(1, 0.3 + (val / 100) * 0.7);
+          ctx.fillStyle = `rgba(14, 165, 233, ${alpha})`;
+          ctx.fillRect(x * px, y * px, Math.ceil(px), Math.ceil(px));
+        }
+      }
+
+      const now = performance.now();
+      let hasActivePulses = false;
+      for (const p of pulsesRef.current) {
+        const age = now - p.ts;
+        if (age > PULSE_MS) continue;
+        hasActivePulses = true;
+        const r = Math.floor(p.index / GRID_COLS);
+        const c = p.index % GRID_COLS;
+        ctx.fillStyle = p.mine ? '#38bdf8' : '#34d399';
+        ctx.fillRect((c / GRID_COLS) * SIZE - 1.5, (r / GRID_ROWS) * SIZE - 1.5, 3, 3);
+      }
+
+      const cam = cameraRef.current;
+      const totalW = GRID_COLS * cam.cellSize;
+      const totalH = GRID_ROWS * cam.cellSize;
+      const rx = (cam.offsetX / totalW) * SIZE;
+      const ry = (cam.offsetY / totalH) * SIZE;
+      const rw = Math.max(5, (cam.viewportW / totalW) * SIZE);
+      const rh = Math.max(5, (cam.viewportH / totalH) * SIZE);
+
+      ctx.strokeStyle = 'rgba(255,255,255,0.9)';
+      ctx.lineWidth = 1.25;
+      ctx.strokeRect(rx, ry, rw, rh);
+
+      if (hasActivePulses) {
+        rafRef.current = requestAnimationFrame(draw);
+      }
+    };
+
+    const scheduleDraw = () => {
+      if (rafRef.current === 0) {
+        rafRef.current = requestAnimationFrame(draw);
+      }
+    };
+
+    scheduleDraw();
+    const unsubDraw = subscribeDraw(scheduleDraw);
+    const unsubCam = subscribeCamera(scheduleDraw);
+
+    return () => {
+      unsubDraw();
+      unsubCam();
+      if (rafRef.current !== 0) cancelAnimationFrame(rafRef.current);
+    };
+  }, [cameraRef, densityCountsRef, pulsesRef, subscribeCamera, subscribeDraw]);
+
+  const handleClick = (e: React.MouseEvent<HTMLCanvasElement>) => {
+    const rect = e.currentTarget.getBoundingClientRect();
+    const nx = Math.max(0, Math.min(0.9999, (e.clientX - rect.left) / rect.width));
+    const ny = Math.max(0, Math.min(0.9999, (e.clientY - rect.top) / rect.height));
+    const col = Math.floor(nx * GRID_COLS);
+    const row = Math.floor(ny * GRID_ROWS);
+    onJumpTo(row * GRID_COLS + col);
+  };
+
+  return (
+    <div className="glass-panel rounded-2xl p-2.5">
+      <canvas
+        ref={canvasRef}
+        width={SIZE}
+        height={SIZE}
+        onClick={handleClick}
+        className="block rounded-lg border border-white/5 cursor-pointer"
+        title="Натисни, щоб перейти"
+      />
+      <div className="mt-2 flex items-center justify-between px-0.5 text-[10px] text-zinc-400 font-mono-num">
+        <span>1000 × 1000</span>
+        <span className="inline-flex items-center gap-1.5 text-zinc-300">
+          <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
+          radar
+        </span>
+      </div>
+    </div>
+  );
+}
