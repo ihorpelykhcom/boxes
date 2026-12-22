@@ -83,7 +83,7 @@ async function verifyTurnstile(secret: string, token: string, ip: string | null)
   }
 }
 
-const BLOCKED_COUNTRIES = new Set(['RU', 'BY']);
+const BLOCKED_COUNTRIES = new Set(['RU']);
 
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
