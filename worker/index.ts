@@ -83,8 +83,23 @@ async function verifyTurnstile(secret: string, token: string, ip: string | null)
   }
 }
 
+const BLOCKED_COUNTRIES = new Set(['RU', 'BY']);
+
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
+    const country = (
+      (request as Request & { cf?: { country?: string } }).cf?.country ??
+      request.headers.get('CF-IPCountry') ??
+      ''
+    ).toUpperCase();
+
+    if (BLOCKED_COUNTRIES.has(country)) {
+      return new Response('Access denied.', {
+        status: 451,
+        headers: { ...SECURITY_HEADERS, 'Content-Type': 'text/plain; charset=utf-8' },
+      });
+    }
+
     const url = new URL(request.url);
     const ip = request.headers.get('CF-Connecting-IP') ?? 'unknown';
 
