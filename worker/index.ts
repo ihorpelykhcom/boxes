@@ -11,14 +11,59 @@ const SECURITY_HEADERS: Record<string, string> = {
   'Strict-Transport-Security': 'max-age=31536000; includeSubDomains',
   'X-Content-Type-Options': 'nosniff',
   'Referrer-Policy': 'strict-origin-when-cross-origin',
+  'X-Frame-Options': 'DENY',
+  'Permissions-Policy': 'camera=(), microphone=(), geolocation=()',
 };
+
+interface RateBucket {
+  windowStart: number;
+  count: number;
+}
+
+const MAX_RATE_BUCKETS = 4000;
+const RATE_WINDOW_MS = 60_000;
+const buckets = new Map<string, RateBucket>();
+
+function allowRate(key: string, maxPerMin: number): boolean {
+  const now = Date.now();
+  if (buckets.size > MAX_RATE_BUCKETS) {
+    for (const [k, v] of buckets) {
+      if (now - v.windowStart >= RATE_WINDOW_MS) buckets.delete(k);
+    }
+    if (buckets.size > MAX_RATE_BUCKETS) {
+      const oldest = buckets.keys().next().value;
+      if (oldest) buckets.delete(oldest);
+    }
+  }
+  const existing = buckets.get(key);
+  if (!existing || now - existing.windowStart >= RATE_WINDOW_MS) {
+    buckets.set(key, { windowStart: now, count: 1 });
+    return true;
+  }
+  if (existing.count >= maxPerMin) return false;
+  existing.count++;
+  return true;
+}
+
+function isAllowedOrigin(request: Request, url: URL): boolean {
+  const origin = request.headers.get('Origin');
+  if (!origin) return true;
+  try {
+    const parsed = new URL(origin);
+    if (parsed.origin === url.origin) return true;
+    if (parsed.hostname === 'localhost' || parsed.hostname === '127.0.0.1') return true;
+    return false;
+  } catch {
+    return false;
+  }
+}
 
 function getGlobalStub(env: Env): DurableObjectStub {
   return env.BOXES.get(env.BOXES.idFromName('global'));
 }
 
 async function verifyTurnstile(secret: string, token: string, ip: string | null): Promise<boolean> {
-  if (!token) return false;
+  if (!token || token.length > 2048) return false;
   const form = new URLSearchParams();
   form.set('secret', secret);
   form.set('response', token);
@@ -41,6 +86,7 @@ async function verifyTurnstile(secret: string, token: string, ip: string | null)
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
+    const ip = request.headers.get('CF-Connecting-IP') ?? 'unknown';
 
     if (url.pathname === '/health' && request.method === 'GET') {
       return Response.json(
@@ -50,27 +96,42 @@ export default {
     }
 
     if (url.pathname === '/api/config' && request.method === 'GET') {
+      if (!allowRate(`cfg:${ip}`, 60)) {
+        return new Response('Too Many Requests', { status: 429, headers: { ...SECURITY_HEADERS, 'Retry-After': '60' } });
+      }
       return Response.json(
         {
-          turnstileSiteKey: env.TURNSTILE_SITE_KEY && env.TURNSTILE_SECRET_KEY ? env.TURNSTILE_SITE_KEY : null,
+          turnstileSiteKey:
+            env.TURNSTILE_SITE_KEY && env.TURNSTILE_SECRET_KEY ? env.TURNSTILE_SITE_KEY : null,
         },
         { headers: { ...SECURITY_HEADERS, 'Cache-Control': 'public, max-age=60' } }
       );
     }
 
     if (url.pathname === '/ws') {
+      if (!isAllowedOrigin(request, url)) {
+        return new Response('Forbidden origin', { status: 403, headers: SECURITY_HEADERS });
+      }
+      if (!allowRate(`ws:${ip}`, 20)) {
+        return new Response('Too Many Requests', { status: 429, headers: { ...SECURITY_HEADERS, 'Retry-After': '60' } });
+      }
       if (env.TURNSTILE_SECRET_KEY) {
         const token = url.searchParams.get('token') ?? '';
-        const ip = request.headers.get('CF-Connecting-IP');
-        const ok = await verifyTurnstile(env.TURNSTILE_SECRET_KEY, token, ip);
+        const ok = await verifyTurnstile(env.TURNSTILE_SECRET_KEY, token, ip === 'unknown' ? null : ip);
         if (!ok) {
           return new Response('Turnstile verification failed', { status: 403, headers: SECURITY_HEADERS });
         }
       }
-      return getGlobalStub(env).fetch(request);
+      const forwardedHeaders = new Headers(request.headers);
+      forwardedHeaders.set('X-Client-Ip', ip);
+      const forwarded = new Request(request.url, { method: request.method, headers: forwardedHeaders });
+      return getGlobalStub(env).fetch(forwarded);
     }
 
     if (url.pathname === '/api/state' || url.pathname === '/api/stats') {
+      if (!allowRate(`api:${ip}`, 30)) {
+        return new Response('Too Many Requests', { status: 429, headers: { ...SECURITY_HEADERS, 'Retry-After': '60' } });
+      }
       const res = await getGlobalStub(env).fetch(request);
       const headers = new Headers(res.headers);
       for (const [k, v] of Object.entries(SECURITY_HEADERS)) headers.set(k, v);

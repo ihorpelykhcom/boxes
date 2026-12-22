@@ -4,18 +4,24 @@ const CHUNK_SIZE = 25_000;
 const CHUNK_COUNT = BITSET_BYTES / CHUNK_SIZE;
 const FLUSH_DELAY_MS = 15_000;
 const MAX_OPS_PER_MESSAGE = 40;
-const RATE_LIMIT_PER_SEC = 25;
+const RATE_LIMIT_PER_SEC = 30;
+const MAX_SOCKETS_PER_IP = 5;
+const MAX_MESSAGE_BYTES = 1024;
 
 interface RateState {
   windowStart: number;
   count: number;
 }
 
+interface SocketMeta {
+  ip: string;
+}
+
 export class BoxesDurableObject implements DurableObject {
   private bitset: Uint8Array | null = null;
   private checkedCount = 0;
   private dirtyChunks = new Set<number>();
-  private rates = new WeakMap<WebSocket, RateState>();
+  private ratesByIp = new Map<string, RateState>();
 
   constructor(private readonly ctx: DurableObjectState) {
     this.ctx.blockConcurrencyWhile(async () => {
@@ -75,6 +81,22 @@ export class BoxesDurableObject implements DurableObject {
     return this.ctx.getWebSockets().length;
   }
 
+  private countSocketsForIp(ip: string): number {
+    let count = 0;
+    for (const ws of this.ctx.getWebSockets()) {
+      const meta = ws.deserializeAttachment() as SocketMeta | null;
+      if (meta?.ip === ip) count++;
+    }
+    return count;
+  }
+
+  private pruneRates(now: number): void {
+    if (this.ratesByIp.size < 5000) return;
+    for (const [k, st] of this.ratesByIp) {
+      if (now - st.windowStart > 10_000) this.ratesByIp.delete(k);
+    }
+  }
+
   async fetch(request: Request): Promise<Response> {
     const url = new URL(request.url);
     const bitset = this.loadBitset();
@@ -103,8 +125,13 @@ export class BoxesDurableObject implements DurableObject {
       if (request.headers.get('Upgrade')?.toLowerCase() !== 'websocket') {
         return new Response('Expected WebSocket', { status: 426 });
       }
+      const ip = request.headers.get('X-Client-Ip') || 'unknown';
+      if (this.countSocketsForIp(ip) >= MAX_SOCKETS_PER_IP) {
+        return new Response('Too many open connections', { status: 429 });
+      }
       const pair = new WebSocketPair();
       const [client, server] = Object.values(pair);
+      server.serializeAttachment({ ip } satisfies SocketMeta);
       this.ctx.acceptWebSocket(server);
       const online = this.onlineCount();
       server.send(JSON.stringify({ type: 'init', checked: this.checkedCount, online }));
@@ -116,7 +143,7 @@ export class BoxesDurableObject implements DurableObject {
   }
 
   async webSocketMessage(ws: WebSocket, message: string | ArrayBuffer): Promise<void> {
-    if (typeof message !== 'string' || message.length > 2048) return;
+    if (typeof message !== 'string' || message.length > MAX_MESSAGE_BYTES) return;
 
     let parsed: unknown;
     try {
@@ -134,11 +161,15 @@ export class BoxesDurableObject implements DurableObject {
       return;
     }
 
+    const meta = ws.deserializeAttachment() as SocketMeta | null;
+    const ip = meta?.ip || 'unknown';
     const now = Date.now();
-    let rate = this.rates.get(ws);
+    this.pruneRates(now);
+
+    let rate = this.ratesByIp.get(ip);
     if (!rate || now - rate.windowStart >= 1000) {
       rate = { windowStart: now, count: 0 };
-      this.rates.set(ws, rate);
+      this.ratesByIp.set(ip, rate);
     }
 
     const rawOps = (parsed as { ops: unknown[] }).ops.slice(0, MAX_OPS_PER_MESSAGE);
@@ -180,7 +211,10 @@ export class BoxesDurableObject implements DurableObject {
     } catch {
       // Already closed.
     }
-    this.broadcast(JSON.stringify({ type: 'online', online: Math.max(0, this.onlineCount() - 1) }), ws);
+    this.broadcast(
+      JSON.stringify({ type: 'online', online: Math.max(0, this.onlineCount() - 1) }),
+      ws
+    );
   }
 
   async webSocketError(ws: WebSocket): Promise<void> {
