@@ -1,14 +1,38 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { CanvasHud, CheckboxCanvas, useGridViewport } from '../features/grid/index.ts';
+import { LegalPage } from '../features/legal/LegalPage.tsx';
+import type { LegalDocType } from '../features/legal/legalData.ts';
 import { Minimap } from '../features/minimap/index.ts';
 import { TurnstileGate, useBoxesSocket } from '../features/sync/index.ts';
 import { JumpBar, StatsHeader } from '../features/toolbar/index.ts';
 import { Badge } from '../shared/ui/badge.tsx';
 
+function parseLegalPath(pathname: string): LegalDocType | null {
+  if (pathname === '/privacy') return 'privacy';
+  if (pathname === '/terms') return 'terms';
+  if (pathname === '/cookies') return 'cookies';
+  return null;
+}
+
 export function App() {
+  const [pathname, setPathname] = useState<string>(() => window.location.pathname);
   const [dark, setDark] = useState<boolean>(() =>
     document.documentElement.classList.contains('dark')
   );
+
+  useEffect(() => {
+    const onPop = () => setPathname(window.location.pathname);
+    window.addEventListener('popstate', onPop);
+    return () => window.removeEventListener('popstate', onPop);
+  }, []);
+
+  const navigate = useCallback((nextPath: string) => {
+    if (nextPath !== window.location.pathname) {
+      window.history.pushState({}, '', nextPath);
+      setPathname(nextPath);
+      window.scrollTo({ top: 0 });
+    }
+  }, []);
 
   const toggleTheme = useCallback(() => {
     setDark((prev) => {
@@ -69,6 +93,18 @@ export function App() {
     };
   }, []);
 
+  const legalType = parseLegalPath(pathname);
+  if (legalType) {
+    return (
+      <LegalPage
+        type={legalType}
+        dark={dark}
+        onToggleTheme={toggleTheme}
+        onNavigate={navigate}
+      />
+    );
+  }
+
   return (
     <div className="flex h-full w-full flex-col overflow-hidden bg-background text-foreground">
       <header className="z-20 flex h-14 shrink-0 items-center justify-between gap-3 border-b border-border bg-background px-3 sm:px-5">
@@ -83,6 +119,7 @@ export function App() {
           onToggleTheme={toggleTheme}
           onToggleMinimap={() => setShowMinimap((v) => !v)}
           onJump={handleJump}
+          onNavigate={navigate}
         />
       </header>
 
@@ -119,6 +156,7 @@ export function App() {
           onZoomIn={() =>
             zoomAt(1.25, cameraRef.current.viewportW / 2, cameraRef.current.viewportH / 2)
           }
+          onNavigate={navigate}
         />
 
         {showMinimap && (
@@ -146,6 +184,7 @@ export function App() {
             siteKey={turnstileSiteKey}
             dark={dark}
             onToken={setTurnstileToken}
+            onNavigate={navigate}
           />
         )}
       </main>

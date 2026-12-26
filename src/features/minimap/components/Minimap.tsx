@@ -100,7 +100,10 @@ export function Minimap({
     return () => {
       unsubDraw();
       unsubCam();
-      if (rafRef.current !== 0) cancelAnimationFrame(rafRef.current);
+      if (rafRef.current !== 0) {
+        cancelAnimationFrame(rafRef.current);
+        rafRef.current = 0;
+      }
     };
   }, [cameraRef, dark, densityCountsRef, pulsesRef, subscribeCamera, subscribeDraw]);
 

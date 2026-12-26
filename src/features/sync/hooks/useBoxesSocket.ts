@@ -10,6 +10,10 @@ import { BUCKET_STEP, MINIMAP_BUCKETS, type ConnectionState, type PulseEvent } f
 
 const LOCAL_CLICKS_KEY = 'boxes_my_clicks_v1';
 const BATCH_MS = 80;
+const API_BASE_URL = (
+  (import.meta as ImportMeta & { env?: Record<string, string | undefined> }).env?.VITE_API_BASE_URL ?? ''
+).replace(/\/+$/, '');
+const USE_GO_API = Boolean(API_BASE_URL);
 
 function indexToBucket(index: number): number {
   const row = Math.floor(index / GRID_COLS);
@@ -52,6 +56,7 @@ export function useBoxesSocket() {
   });
 
   const wsRef = useRef<WebSocket | null>(null);
+  const sseRef = useRef<EventSource | null>(null);
   const pendingOpsRef = useRef<Map<number, 0 | 1>>(new Map());
   const flushTimerRef = useRef<number | null>(null);
   const reconnectTimerRef = useRef<number | null>(null);
@@ -79,9 +84,32 @@ export function useBoxesSocket() {
 
   const flushPending = useCallback(() => {
     flushTimerRef.current = null;
+    if (pendingOpsRef.current.size === 0) return;
+
+    if (USE_GO_API) {
+      const ops: Array<[number, 0 | 1]> = [];
+      for (const [idx, val] of pendingOpsRef.current.entries()) {
+        ops.push([idx, val]);
+        if (ops.length >= 40) break;
+      }
+      for (const [idx] of ops) pendingOpsRef.current.delete(idx);
+
+      void fetch(`${API_BASE_URL}/toggle`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ops }),
+      }).catch(() => {
+        // Ignore transient network errors; SSE keeps clients in sync.
+      });
+
+      if (pendingOpsRef.current.size > 0) {
+        flushTimerRef.current = window.setTimeout(flushPending, BATCH_MS);
+      }
+      return;
+    }
+
     const ws = wsRef.current;
     if (!ws || ws.readyState !== WebSocket.OPEN) return;
-    if (pendingOpsRef.current.size === 0) return;
 
     const ops: Array<[number, 0 | 1]> = [];
     for (const [idx, val] of pendingOpsRef.current.entries()) {
@@ -134,9 +162,11 @@ export function useBoxesSocket() {
 
     const loadInitial = async () => {
       try {
+        const cfgUrl = USE_GO_API ? `${API_BASE_URL}/config` : '/api/config';
+        const stateUrl = USE_GO_API ? `${API_BASE_URL}/state` : '/api/state';
         const [cfgRes, stateRes] = await Promise.all([
-          fetch('/api/config', { cache: 'no-store' }).catch(() => null),
-          fetch('/api/state', { cache: 'no-store' }),
+          fetch(cfgUrl, { cache: 'no-store' }).catch(() => null),
+          fetch(stateUrl, { cache: 'no-store' }),
         ]);
 
         let siteKey: string | null = null;
@@ -167,8 +197,74 @@ export function useBoxesSocket() {
       }
     };
 
+    const handleIncomingMessage = (rawData: string) => {
+      let msg: { type?: string; checked?: number; online?: number; ops?: Array<[number, 0 | 1]> };
+      try {
+        msg = JSON.parse(rawData);
+      } catch {
+        return;
+      }
+
+      if (msg.type === 'init') {
+        if (typeof msg.checked === 'number') setCheckedCount(msg.checked);
+        if (typeof msg.online === 'number') setOnlineCount(Math.max(1, msg.online));
+        return;
+      }
+
+      if (msg.type === 'online' && typeof msg.online === 'number') {
+        setOnlineCount(Math.max(1, msg.online));
+        return;
+      }
+
+      if (msg.type === 'patch' && Array.isArray(msg.ops)) {
+        let changed = false;
+        for (const [idx, val] of msg.ops) {
+          if (pendingOpsRef.current.has(idx)) continue;
+          const boolVal = val === 1;
+          if (setBit(bitsetRef.current, idx, boolVal)) {
+            const bucket = indexToBucket(idx);
+            densityCountsRef.current[bucket] = Math.max(
+              0,
+              densityCountsRef.current[bucket] + (boolVal ? 1 : -1)
+            );
+            changed = true;
+            pushPulse(idx, boolVal, false);
+          }
+        }
+        if (changed) notifyDraw();
+        if (typeof msg.checked === 'number') setCheckedCount(msg.checked);
+      }
+    };
+
+    const connectSSE = () => {
+      if (unmountedRef.current) return;
+      const es = new EventSource(`${API_BASE_URL}/events`);
+      sseRef.current = es;
+
+      es.addEventListener('open', () => {
+        retryDelayRef.current = 800;
+        if (!unmountedRef.current) setConnection('live');
+        if (pendingOpsRef.current.size > 0 && flushTimerRef.current === null) {
+          flushTimerRef.current = window.setTimeout(flushPending, BATCH_MS);
+        }
+      });
+
+      es.addEventListener('message', (event) => {
+        if (typeof event.data === 'string') handleIncomingMessage(event.data);
+      });
+
+      es.addEventListener('error', () => {
+        if (unmountedRef.current) return;
+        setConnection('reconnecting');
+      });
+    };
+
     const connect = (token?: string | null) => {
       if (unmountedRef.current) return;
+      if (USE_GO_API) {
+        connectSSE();
+        return;
+      }
       const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
       const qs = token ? `?token=${encodeURIComponent(token)}` : '';
       const ws = new WebSocket(`${proto}//${window.location.host}/ws${qs}`);
@@ -183,43 +279,7 @@ export function useBoxesSocket() {
       });
 
       ws.addEventListener('message', (event) => {
-        if (typeof event.data !== 'string') return;
-        let msg: { type?: string; checked?: number; online?: number; ops?: Array<[number, 0 | 1]> };
-        try {
-          msg = JSON.parse(event.data);
-        } catch {
-          return;
-        }
-
-        if (msg.type === 'init') {
-          if (typeof msg.checked === 'number') setCheckedCount(msg.checked);
-          if (typeof msg.online === 'number') setOnlineCount(Math.max(1, msg.online));
-          return;
-        }
-
-        if (msg.type === 'online' && typeof msg.online === 'number') {
-          setOnlineCount(Math.max(1, msg.online));
-          return;
-        }
-
-        if (msg.type === 'patch' && Array.isArray(msg.ops)) {
-          let changed = false;
-          for (const [idx, val] of msg.ops) {
-            if (pendingOpsRef.current.has(idx)) continue;
-            const boolVal = val === 1;
-            if (setBit(bitsetRef.current, idx, boolVal)) {
-              const bucket = indexToBucket(idx);
-              densityCountsRef.current[bucket] = Math.max(
-                0,
-                densityCountsRef.current[bucket] + (boolVal ? 1 : -1)
-              );
-              changed = true;
-              pushPulse(idx, boolVal, false);
-            }
-          }
-          if (changed) notifyDraw();
-          if (typeof msg.checked === 'number') setCheckedCount(msg.checked);
-        }
+        if (typeof event.data === 'string') handleIncomingMessage(event.data);
       });
 
       ws.addEventListener('close', () => {
@@ -252,6 +312,7 @@ export function useBoxesSocket() {
       if (flushTimerRef.current !== null) clearTimeout(flushTimerRef.current);
       if (reconnectTimerRef.current !== null) clearTimeout(reconnectTimerRef.current);
       wsRef.current?.close();
+      sseRef.current?.close();
     };
   }, [flushPending, notifyDraw, pushPulse, turnstileToken]);
 

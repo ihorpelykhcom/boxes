@@ -4,6 +4,7 @@ interface TurnstileGateProps {
   siteKey: string;
   dark: boolean;
   onToken: (token: string) => void;
+  onNavigate?: (path: string) => void;
 }
 
 declare global {
@@ -26,7 +27,7 @@ declare global {
   }
 }
 
-export function TurnstileGate({ siteKey, dark, onToken }: TurnstileGateProps) {
+export function TurnstileGate({ siteKey, dark, onToken, onNavigate }: TurnstileGateProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const widgetIdRef = useRef<string | null>(null);
   const [needsInteraction, setNeedsInteraction] = useState(false);
@@ -107,6 +108,13 @@ export function TurnstileGate({ siteKey, dark, onToken }: TurnstileGateProps) {
           </div>
         )}
         <div ref={containerRef} />
+        {needsInteraction && onNavigate && (
+          <nav aria-label="Юридичні посилання" className="flex flex-wrap items-center justify-center gap-x-2.5 gap-y-1 text-[11px] text-muted-foreground">
+            <button type="button" onClick={() => onNavigate('/privacy')} className="hover:text-foreground">Конфіденційність</button>
+            <button type="button" onClick={() => onNavigate('/terms')} className="hover:text-foreground">Умови</button>
+            <button type="button" onClick={() => onNavigate('/cookies')} className="hover:text-foreground">Cookies</button>
+          </nav>
+        )}
       </div>
     </div>
   );

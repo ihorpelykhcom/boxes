@@ -22,6 +22,7 @@ export function useGridViewport() {
     viewportH: typeof window !== 'undefined' ? window.innerHeight : 720,
   });
   const highlightedRef = useRef<number | null>(null);
+  const highlightTimerRef = useRef<number | null>(null);
   const listenersRef = useRef<Set<() => void>>(new Set());
   const [zoomPercent, setZoomPercent] = useState(100);
 
@@ -65,6 +66,13 @@ export function useGridViewport() {
       if (clamped.offsetX === cam.offsetX && clamped.offsetY === cam.offsetY) return;
       cam.offsetX = clamped.offsetX;
       cam.offsetY = clamped.offsetY;
+      if ((dx !== 0 || dy !== 0) && highlightedRef.current !== null) {
+        highlightedRef.current = null;
+        if (highlightTimerRef.current !== null) {
+          clearTimeout(highlightTimerRef.current);
+          highlightTimerRef.current = null;
+        }
+      }
       notifyCamera();
     },
     [clamp, notifyCamera]
@@ -105,6 +113,14 @@ export function useGridViewport() {
       cam.offsetX = clamped.offsetX;
       cam.offsetY = clamped.offsetY;
       highlightedRef.current = clampedIdx;
+      if (highlightTimerRef.current !== null) clearTimeout(highlightTimerRef.current);
+      highlightTimerRef.current = window.setTimeout(() => {
+        highlightTimerRef.current = null;
+        if (highlightedRef.current === clampedIdx) {
+          highlightedRef.current = null;
+          notifyCamera();
+        }
+      }, 2200);
       notifyCamera();
       return clampedIdx;
     },
@@ -114,7 +130,10 @@ export function useGridViewport() {
   useEffect(() => {
     const onResize = () => setViewport(window.innerWidth, window.innerHeight);
     window.addEventListener('resize', onResize);
-    return () => window.removeEventListener('resize', onResize);
+    return () => {
+      window.removeEventListener('resize', onResize);
+      if (highlightTimerRef.current !== null) clearTimeout(highlightTimerRef.current);
+    };
   }, [setViewport]);
 
   return {

@@ -12,6 +12,7 @@ interface JumpBarProps {
   onToggleTheme: () => void;
   onToggleMinimap: () => void;
   onJump: (index: number) => void;
+  onNavigate: (path: string) => void;
 }
 
 export function JumpBar({
@@ -21,6 +22,7 @@ export function JumpBar({
   onToggleTheme,
   onToggleMinimap,
   onJump,
+  onNavigate,
 }: JumpBarProps) {
   const [value, setValue] = useState('');
   const [menuOpen, setMenuOpen] = useState(false);
@@ -163,6 +165,41 @@ export function JumpBar({
                 {dark ? 'Світла' : 'Темна'}
               </Button>
             </div>
+
+            <Separator className="my-3" />
+
+            <nav aria-label="Юридичні посилання" className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-[11px] text-muted-foreground">
+              <button
+                type="button"
+                onClick={() => {
+                  setMenuOpen(false);
+                  onNavigate('/privacy');
+                }}
+                className="hover:text-foreground"
+              >
+                Конфіденційність
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setMenuOpen(false);
+                  onNavigate('/terms');
+                }}
+                className="hover:text-foreground"
+              >
+                Умови
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setMenuOpen(false);
+                  onNavigate('/cookies');
+                }}
+                className="hover:text-foreground"
+              >
+                Cookies
+              </button>
+            </nav>
           </div>
         </>
       )}
