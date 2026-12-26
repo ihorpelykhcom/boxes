@@ -10,8 +10,9 @@ import { BUCKET_STEP, MINIMAP_BUCKETS, type ConnectionState, type PulseEvent } f
 
 const LOCAL_CLICKS_KEY = 'boxes_my_clicks_v1';
 const BATCH_MS = 80;
-const API_BASE_URL = (
-  (import.meta as ImportMeta & { env?: Record<string, string | undefined> }).env?.VITE_API_BASE_URL ?? ''
+const viteEnv = (import.meta as ImportMeta & { env?: Record<string, string | boolean | undefined> }).env;
+const API_BASE_URL = String(
+  viteEnv?.VITE_API_BASE_URL ?? (viteEnv?.PROD ? '/v1/boxes' : '')
 ).replace(/\/+$/, '');
 const USE_GO_API = Boolean(API_BASE_URL);
 
