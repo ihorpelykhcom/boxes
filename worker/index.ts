@@ -3,8 +3,34 @@ export { BoxesDurableObject } from './boxes-do.ts';
 interface Env {
   ASSETS: Fetcher;
   BOXES: DurableObjectNamespace;
+  UPSTREAM_API_ORIGIN?: string;
   TURNSTILE_SITE_KEY?: string;
   TURNSTILE_SECRET_KEY?: string;
+}
+
+const DEFAULT_UPSTREAM = 'https://services.api.ihorcore.com';
+
+async function proxyToGoApi(request: Request, env: Env): Promise<Response> {
+  const incomingUrl = new URL(request.url);
+  const upstreamOrigin = (env.UPSTREAM_API_ORIGIN || DEFAULT_UPSTREAM).replace(/\/+$/, '');
+  const targetUrl = `${upstreamOrigin}${incomingUrl.pathname}${incomingUrl.search}`;
+
+  const headers = new Headers(request.headers);
+  const cfIp = request.headers.get('CF-Connecting-IP');
+  if (cfIp) headers.set('X-Real-IP', cfIp);
+  headers.set('X-Forwarded-Host', incomingUrl.hostname);
+  headers.set('X-Forwarded-Proto', 'https');
+  headers.delete('host');
+
+  const init: RequestInit = { method: request.method, headers, redirect: 'manual' };
+  if (request.method !== 'GET' && request.method !== 'HEAD') {
+    init.body = request.body;
+  }
+
+  const upstreamRes = await fetch(targetUrl, init);
+  const resHeaders = new Headers(upstreamRes.headers);
+  for (const [k, v] of Object.entries(SECURITY_HEADERS)) resHeaders.set(k, v);
+  return new Response(upstreamRes.body, { status: upstreamRes.status, headers: resHeaders });
 }
 
 const SECURITY_HEADERS: Record<string, string> = {
@@ -102,6 +128,10 @@ export default {
 
     const url = new URL(request.url);
     const ip = request.headers.get('CF-Connecting-IP') ?? 'unknown';
+
+    if (url.pathname.startsWith('/v1/boxes/')) {
+      return proxyToGoApi(request, env);
+    }
 
     if (url.pathname === '/health' && request.method === 'GET') {
       return Response.json(
